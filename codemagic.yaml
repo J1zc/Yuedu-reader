@@ -1,0 +1,51 @@
+workflows:
+  ios-unsigned:
+    name: iOS unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Checkout release tag
+        script: |
+          git fetch --tags --depth=1 origin || true
+          git checkout v1.0.6-1 || git checkout 1.0.6-1 || echo "tag not found, building main"
+      - name: Dummy Firebase plist
+        script: |
+          if [ ! -f GoogleService-Info.plist ]; then
+            cat > GoogleService-Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>API_KEY</key><string>dummy</string>
+            <key>GCM_SENDER_ID</key><string>000000000000</string>
+            <key>PLIST_VERSION</key><string>1</string>
+            <key>BUNDLE_ID</key><string>com.zhangruilin.yuedureader</string>
+            <key>PROJECT_ID</key><string>dummy</string>
+            <key>STORAGE_BUCKET</key><string>dummy.appspot.com</string>
+            <key>IS_ADS_ENABLED</key><false/>
+            <key>IS_ANALYTICS_ENABLED</key><false/>
+            <key>IS_APPINVITE_ENABLED</key><false/>
+            <key>IS_GCM_ENABLED</key><false/>
+            <key>IS_SIGNIN_ENABLED</key><false/>
+            <key>GOOGLE_APP_ID</key><string>1:000000000000:ios:0000000000000000000000</string>
+          </dict>
+          </plist>
+          PLIST
+          fi
+      - name: Build unsigned IPA
+        script: |
+          xcodebuild -project Yuedu-Reader.xcodeproj -scheme Yuedu-Reader \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+          APP=$(find "$CM_BUILD_DIR/ios-dd/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' | head -1)
+          test -d "$APP"
+          mkdir -p "$CM_BUILD_DIR/payload/Payload" dist
+          cp -R "$APP" "$CM_BUILD_DIR/payload/Payload/"
+          (cd "$CM_BUILD_DIR/payload" && zip -qry "$CM_BUILD_DIR/dist/Yuedu-iOS-unsigned.ipa" Payload)
+          ls -lh dist/
+    artifacts:
+      - dist/*.ipa
